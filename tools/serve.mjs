@@ -26,7 +26,13 @@ createServer(async (req, res) => {
       res.writeHead(405).end('Method Not Allowed');
       return;
     }
-    let path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    let path;
+    try {
+      path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    } catch {
+      res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' }).end('400 – ungültige Anfrage');
+      return;
+    }
     // Pfad-Traversal verhindern: normalisieren und im Root verankern
     path = normalize(path).replace(/^(\.\.[/\\])+/, '');
     let file = join(ROOT, path);
@@ -38,7 +44,8 @@ createServer(async (req, res) => {
     if (s?.isDirectory()) file = join(file, 'index.html');
     const body = await readFile(file);
     res.writeHead(200, {
-      'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
+      'content-type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+      'x-content-type-options': 'nosniff',
       // Gleiche Politik wie im Produktivbetrieb: nur eigene Quellen;
       // Inline-STYLES sind erlaubt (Teil der UI-Architektur), Inline-Skripte nicht.
       // data: nur für Bilder – kunst-entdecker trägt seine gemeinfreien Werke
@@ -46,7 +53,7 @@ createServer(async (req, res) => {
       // Bilder können keinen Code ausführen, die Ausnahme bleibt also eng.
       'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
     });
-    res.end(body);
+    res.end(req.method === 'HEAD' ? undefined : body);
   } catch {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('404 – nicht gefunden');
